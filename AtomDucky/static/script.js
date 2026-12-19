@@ -655,8 +655,16 @@ function bindButtons() {
     });
 }
 
+
+function showBleStatus(msg) {
+    var box = document.getElementById('bleStatus');
+    var txt = document.getElementById('ble_text');
+    if (txt) txt.textContent = msg;
+    if (box) box.style.display = 'block';
+}
+
 function startSourApple() {
-    alert(`Green LED will light up when the attack is running. Press the button until it turns Yellow to stop.`)
+    showBleStatus('Contacting board…');
     function sendReq() {
         fetch('/handle_ble', {
             method: 'POST',
@@ -668,6 +676,7 @@ function startSourApple() {
         .then(response => response.text())
         .then(data => {
             console.log(data);
+            showBleStatus(data);
         })
         .catch(error => {
             if (retryCount > 0) {
@@ -685,7 +694,7 @@ function startSourApple() {
 }
 
 function startSamsungSpam() {
-    alert(`Green LED will light up when the attack is running. Press the button until it turns Yellow to stop.`)
+    showBleStatus('Contacting board…');
     function sendReq() {
         fetch('/handle_ble', {
             method: 'POST',
@@ -697,6 +706,7 @@ function startSamsungSpam() {
         .then(response => response.text())
         .then(data => {
             console.log(data);
+            showBleStatus(data);
         })
         .catch(error => {
             if (retryCount > 0) {
@@ -716,4 +726,45 @@ function startSamsungSpam() {
 document.addEventListener('DOMContentLoaded', () => {
     readConfig();
     bindButtons();
+    loadDeviceInfo();
 });
+
+function setDevText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+}
+
+function setTunnel(url) {
+    var item = document.getElementById('devTunnelItem');
+    var a = document.getElementById('devTunnel');
+    if (!item || !a) return;
+    if (url) {
+        a.textContent = url.replace(/^https?:\/\//, '');
+        a.href = url;
+        item.style.display = '';
+    } else {
+        item.style.display = 'none';
+    }
+}
+
+function fetchDeviceInfo() {
+    fetch('/device_info')
+        .then(r => r.json())
+        .then(d => {
+            setDevText('devBoard', d.board || 'Pico');
+            setDevText('devCP', 'CircuitPython ' + (d.cp || '?'));
+            setDevText('devSsid', d.ssid || '—');
+            setDevText('devIp', (d.ip || '—') + (d.port ? ':' + d.port : ''));
+            setTunnel(d.tunnel || '');
+        })
+        .catch(() => {});
+}
+
+function loadDeviceInfo() {
+    fetchDeviceInfo();
+    fetch('/public_ip')
+        .then(r => r.json())
+        .then(d => setDevText('devPublic', d.public_ip || 'unavailable'))
+        .catch(() => setDevText('devPublic', 'unavailable'));
+    setInterval(fetchDeviceInfo, 20000);
+}

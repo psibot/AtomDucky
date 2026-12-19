@@ -17,9 +17,12 @@ def button_pressed():
     return button.value
 
 class WebHost:
-    def __init__(self, ip, port):
+    def __init__(self, ip, port, ssid=""):
         self.port = port
         self.ip = ip
+        self.ssid = ssid
+        self.public_ip = None
+        self.tunnel_url = ""
         self.config = ConfigMan()
         self.start_web_server()
         pixel.fill(color("cyan"))
@@ -121,8 +124,14 @@ class WebHost:
             request = self.read_full_request(client_socket)
             print("Request:", request)
 
-            request_line = request.splitlines()[0]
-            method, file_path, _ = request_line.split(" ")
+            lines = request.splitlines() if request else []
+            if not lines or not lines[0].strip():
+                return  # empty / speculative connection (browser preconnect, keep-alive probe)
+            parts = lines[0].split(" ")
+            if len(parts) < 2:
+                self.send_with_retry(client_socket, b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                return
+            method, file_path = parts[0], parts[1]
             if file_path == "/":
                 file_path = "/index.html"
 
@@ -134,6 +143,9 @@ class WebHost:
                 "/edit_config": self.handle_edit_config,
                 "/restart": self.handle_restart,
                 "/inject": self.handle_inject,
+                "/device_info": self.handle_device_info,
+                "/public_ip": self.handle_public_ip,
+                "/set_tunnel": self.handle_set_tunnel,
             }
 
             handler = None
@@ -156,8 +168,8 @@ class WebHost:
                         break
                     self.send_with_retry(client_socket, chunk)
             gc.collect()
-        except OSError as e:
-            print("OSError in handle_request", str(e))
+        except Exception as e:
+            print("Error in handle_request:", str(e))
         finally:
             client_socket.close()
 
@@ -195,6 +207,73 @@ class WebHost:
         if payload is not None:
             ducky.payloads_write(payload)
         gc.collect()
+
+    def _board_name(self):
+        try:
+            m = os.uname().machine
+        except Exception:
+            return "Pico"
+        m = m.replace("Raspberry Pi ", "")
+        if " with " in m:
+            m = m.split(" with ")[0]
+        return m
+
+    def handle_device_info(self, client_socket, request):
+        try:
+            v = sys.implementation.version
+            info = {
+                "board": self._board_name(),
+                "cp": "%d.%d.%d" % (v[0], v[1], v[2]),
+                "ssid": self.ssid,
+                "ip": str(self.ip),
+                "port": self.port,
+                "tunnel": self.tunnel_url,
+            }
+            response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + json.dumps(info)
+        except Exception as e:
+            response = "HTTP/1.1 500 Internal Server Error\r\n\r\n" + str(e)
+        self.send_with_retry(client_socket, response.encode())
+
+    def handle_public_ip(self, client_socket, request):
+        body = json.dumps({"public_ip": self.get_public_ip()})
+        response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + body
+        self.send_with_retry(client_socket, response.encode())
+
+    def get_public_ip(self):
+        # Best-effort, cached: query an external echo service once. Blank if offline
+        # (e.g. AP mode). Cached so the header poll never blocks repeatedly.
+        if self.public_ip is not None:
+            return self.public_ip
+        self.public_ip = ""
+        try:
+            import adafruit_connection_manager
+            import adafruit_requests
+            pool = socketpool.SocketPool(wifi.radio)
+            ssl_context = adafruit_connection_manager.get_radio_ssl_context(wifi.radio)
+            session = adafruit_requests.Session(pool, ssl_context)
+            resp = session.get("https://api.ipify.org", timeout=10)
+            self.public_ip = resp.text.strip()
+            resp.close()
+        except Exception as e:
+            print("public ip lookup failed:", e)
+        return self.public_ip
+
+    def handle_set_tunnel(self, client_socket, request):
+        try:
+            headers, body = self.unpack_body_and_headers(request.splitlines())
+            url = (body or "").strip()
+            if url.startswith("{"):
+                try:
+                    url = json.loads(url).get("url", "").strip()
+                except Exception:
+                    url = ""
+            if url and not (url.startswith("http://") or url.startswith("https://")):
+                url = ""
+            self.tunnel_url = url[:200]
+            response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n" + ("stored" if self.tunnel_url else "cleared")
+        except Exception as e:
+            response = "HTTP/1.1 500 Internal Server Error\r\n\r\n" + str(e)
+        self.send_with_retry(client_socket, response.encode())
 
     def handle_file_manager(self, client_socket, request):
         request_lines = request.splitlines()
@@ -327,6 +406,10 @@ class WebHost:
 
     def run_web_loop(self): 
             while True:
-                client_socket, addr = self.server_socket.accept()
-                print("Client connected from", addr)
-                self.handle_request(client_socket)
+                client_socket = None
+                try:
+                    client_socket, addr = self.server_socket.accept()
+                    print("Client connected from", addr)
+                    self.handle_request(client_socket)
+                except Exception as e:
+                    print("Error in run_web_loop:", str(e))

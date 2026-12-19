@@ -31,6 +31,7 @@ class AtomDucky:
         self.kc = keycodes.KeyCodes()
         self.keyboard = Keyboard(devices)
         self.active_toggles = set()
+        self.key_delay = 0.01  # seconds between keystrokes; raise if a host drops characters
 
     def handle_toggle(self, token):
         if token in self.active_toggles:
@@ -51,6 +52,7 @@ class AtomDucky:
                         print(f"Invalid time value in token '{token}'")
                 elif token in self.kc.system_chars:
                     self.keyboard.send(self.kc.system_chars[token])
+                    time.sleep(self.key_delay)
                 elif token in self.kc.toggles:
                     self.handle_toggle(token)
             else:
@@ -59,8 +61,10 @@ class AtomDucky:
                         self.keyboard.press(Keycode.SHIFT)
                         self.keyboard.press(self.kc.shift_char[char])
                         self.keyboard.release_all()
+                        time.sleep(self.key_delay)
                     elif char in self.kc.keys:
                         self.keyboard.send(self.kc.keys[char])
+                        time.sleep(self.key_delay)
                     else:
                         print(f"No keycode mapping found for '{char}'")
 

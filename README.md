@@ -1,6 +1,8 @@
 <div align="center">
-  <img src="https://github.com/FLOCK4H/AtomDucky/blob/main/AtomDucky/static/logo.svg" alt="Logo" width="256" />
+  <img src="AtomDucky/static/logo.svg" alt="Logo" width="256" />
 </div>
+
+<p align="center"><em>psibot fork of <a href="https://github.com/FLOCK4H/AtomDucky">FLOCK4H/AtomDucky</a>, used by attackframeOS.</em></p>
 
 > [!IMPORTANT]
 > **To all my hindi people, 'no_ble' folder contains version of AtomDucky without BLE, so don't message me about not having BLE.
@@ -304,7 +306,7 @@ This same drive should now be named **CIRCUITPY**, that means we have **successf
 1. Clone this repository to your local drive:
 
 ```
-  $ git clone https://github.com/FLOCK4H/AtomDucky
+  $ git clone https://github.com/psibot/AtomDucky
 ```
 
 2. Move all files from AtomDucky folder, or AtomDucky_no_ble folder for boards without BLE module, excluding README.md, to the **CIRCUITPY** drive.

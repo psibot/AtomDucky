@@ -3,6 +3,12 @@ import struct
 import time
 import random
 
+def ble_available():
+    # CircuitPython exposes _bleio, but _bleio.adapter is None on boards with no BLE
+    # driver. The Pico W / Pico 2 W use the CYW43 radio for Wi-Fi only; an external
+    # AirLift co-processor is needed to get a working adapter.
+    return _bleio.adapter is not None
+
 class BLEDevice:
     def __init__(self):
         self.adapter = _bleio.adapter

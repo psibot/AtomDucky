@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="static/style.css">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Atom Ducky is a Rubber Ducky device made using Atom S3U microcontroller">
-    <meta name="author" content="FLOCK4H">
+    <meta name="author" content="PSIBOT">
 </head>
 <body>
     <div id="loader" class="fullscreen-loader">
@@ -27,6 +27,7 @@
                 <div class="dropdown-menu" id="dropdownMenu">
                     <a href="#home" onclick="showSection('home')">Home</a>
                     <a href="#setup" onclick="showSection('setup')">Setup</a>
+                    <a href="#atomduckpad" onclick="showSection('atomduckpad')">AtomDuckpad</a>
                     <a href="#contact" onclick="showSection('contact')">Contact</a>
                     <a href="#settings" onclick="showSection('settings')">Settings</a>
                 </div>
@@ -36,6 +37,18 @@
                     <img src="static/logo.svg" alt="Atom Ducky">
                 </div>
             </div>
+        </div>
+        <div class="device-bar" id="deviceBar">
+            <span class="dev-item dev-board" id="devBoard">Pico</span>
+            <span class="dev-sep">·</span>
+            <span class="dev-item" id="devCP">CircuitPython</span>
+            <span class="dev-sep">·</span>
+            <span class="dev-item">SSID&nbsp;<b id="devSsid">—</b></span>
+            <span class="dev-sep">·</span>
+            <span class="dev-item">IP&nbsp;<b id="devIp">—</b></span>
+            <span class="dev-sep">·</span>
+            <span class="dev-item">Public&nbsp;<b id="devPublic">…</b></span>
+            <span class="dev-item" id="devTunnelItem" style="display: none;"><span class="dev-sep">·</span> Tunnel&nbsp;<a id="devTunnel" class="dev-link" target="_blank" rel="noopener"></a></span>
         </div>
         <div class="app-body">
             <div class="body-menu-card-container">
@@ -196,6 +209,7 @@
                             </div>
                             <div id="bleContent" class="card-content">
                                 <p>BLE Menu</p>
+                                <p class="ble-note">BLE needs an external AirLift co-processor — CircuitPython can’t drive the Pico W / Pico 2 W built-in Bluetooth, so these won’t run on this board.</p>
                                 <div class="card-content-menu">
                                     <div class="button-container">
                                         <div class="bt-row1">
@@ -222,11 +236,13 @@
                 <button id="next-button" class="setup-button" onclick="nextItem()">Next</button>
                 <button id="save-button" style="display: none;" class="setup-button" onclick="saveSetup()">Save</button>
             </div>
+            <div id="atomduckpad" class="body-section" style="display: none;">
+                <iframe class="atomduckpad-frame" src="atomduckpad.html" title="AtomDuckpad"></iframe>
+            </div>
             <div id="contact" class="body-section" style="display: none;">
                 <div class="contact-elements-1">
                     <h1>Contact me ✋🏼</h1>
-                    <p><b>✉️</b> flock4h@gmail.com</p>
-                    <p><b>🌐</b> <a href="https://github.com/FLOCK4H/AtomDucky">Atom Ducky</a></p>
+                    <p><b>🌐</b> <a href="https://github.com/psibot/AtomDucky">Atom Ducky</a></p>
                 </div>
 
             </div>
@@ -248,7 +264,7 @@
 
         </div>    
         <div class="app-footer">
-            made with ❤️ by FLOCK4H | Open Source
+            made with ❤️ by PSIBOT | Open Source
         </div>
     </div>
     <script src="static/script.js"></script>

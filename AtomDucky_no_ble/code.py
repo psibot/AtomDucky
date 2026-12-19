@@ -60,7 +60,6 @@ AP: {self.ap}
         if self.ap == 'FALSE':
             self.connect_to_ap()
         else:
-            self.config_ips()
             self.start_host_ap()
 
         if not cfg_exists:
@@ -70,7 +69,7 @@ AP: {self.ap}
         self.config.edit_config(ip=self.ip)
         print(f"Changed the _config IP to: {self.ip}")
 
-        webserver = WebHost(ip=self.ip, port=80)
+        webserver = WebHost(ip=self.ip, port=4774, ssid=self.ssid)
     
     def rubber_mode_exec(self):
         if self.mode == "RUBBER":
@@ -95,13 +94,28 @@ AP: {self.ap}
             print("Connected! IP Address of the Atom Ducky: {}".format(self.ip))
         except ConnectionError as e:
             print("Connection failed! Failswitching to AP mode... Error reason:", str(e))
-            self.ip = "10.0.0.15"
-            self.config_ips()
+            self.ap = 'TRUE'
             self.start_host_ap()
 
     def start_host_ap(self):
-        wifi.radio.start_ap(ssid=self.ssid, password=self.password)
-        print("Access Point started with SSID:", self.ssid)
+        try:
+            wifi.radio.start_ap(ssid=self.ssid, password=self.password)
+            print("Access Point started with SSID:", self.ssid)
+        except Exception as e:
+            print("Failed to start AP:", str(e))
+            return
+        # Pin a static AP IP; harmless if this CircuitPython build rejects it.
+        self.ip = "10.0.0.15"
+        try:
+            self.config_ips()
+        except Exception as e:
+            print("Could not set static AP IP, using default:", str(e))
+        # Use whatever address the AP actually came up on for the web server.
+        try:
+            self.ip = str(wifi.radio.ipv4_address_ap)
+        except Exception:
+            pass
+        print("Access Point IP:", self.ip)
         
     def config_ips(self):
         if not self.ip:
