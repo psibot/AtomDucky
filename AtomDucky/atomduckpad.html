@@ -92,6 +92,7 @@
   <button id="openFile">Open .txt</button>
   <button id="dlTxt">Save .txt</button>
   <button id="compile" class="primary">⬇ Compile inject.bin</button>
+  <button id="convert">⤷ Convert to AtomDucky</button>
 </header>
 
 <main>
@@ -108,6 +109,7 @@
       <button data-tab="out" class="on">Output</button>
       <button data-tab="lib">Library</button>
       <button data-tab="help">Reference</button>
+      <button data-tab="atom">AtomDucky</button>
     </div>
     <div class="side-body">
       <div data-panel="out">
@@ -122,6 +124,12 @@
       <div data-panel="lib" hidden><div id="libList"></div></div>
       <div data-panel="help" hidden>
         <div class="help" id="helpBody"></div>
+      </div>
+      <div data-panel="atom" hidden>
+        <div id="atomMsgs"></div>
+        <p style="font-size:12px;color:var(--muted);margin:8px 0 6px">AtomDucky token payload — paste into AtomDucky's <b>Modify Payload</b> box:</p>
+        <textarea id="atomOut" readonly spellcheck="false" style="width:100%;height:190px;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:7px;font-family:var(--mono);font-size:12.5px;line-height:1.5;padding:10px;resize:vertical;outline:none"></textarea>
+        <button id="atomCopy" style="margin-top:8px">Copy</button>
       </div>
     </div>
   </aside>
@@ -491,6 +499,56 @@ function doCompile(download){
   return bytes.length;
 }
 $('#compile').addEventListener('click',()=>doCompile(true));
+
+/* ---- Convert classic DuckyScript -> AtomDucky token format ---- */
+const ATOM_SINGLE={ENTER:'<RET>',RETURN:'<RET>',TAB:'<TAB>',ESCAPE:'<ESC>',ESC:'<ESC>',SPACE:'<SPC>',BACKSPACE:'<BSC>',BKSP:'<BSC>',UP:'<ARU>',UPARROW:'<ARU>',DOWN:'<ARD>',DOWNARROW:'<ARD>',LEFT:'<ARL>',LEFTARROW:'<ARL>',RIGHT:'<ARR>',RIGHTARROW:'<ARR>',HOME:'<HOE>',PAGEUP:'<PGU>',PAGEDOWN:'<PGD>',INSERT:'<INS>',PRINTSCREEN:'<SCR>',SCROLLLOCK:'<SLK>',PAUSE:'<PAS>',BREAK:'<PAS>',NUMLOCK:'<NLK>',APP:'<APP>',MENU:'<APP>',POWER:'<PWR>',CAPSLOCK:'<CAPS>',GUI:'<GUI>',WINDOWS:'<GUI>',COMMAND:'<GUI>',WIN:'<GUI>'};
+const ATOM_MOD={CTRL:'<CTRL>',CONTROL:'<CTRL>',ALT:'<LALT>',OPTION:'<LALT>',SHIFT:'<LSHT>',GUI:'<GCMD>',WINDOWS:'<GCMD>',COMMAND:'<GCMD>',WIN:'<GCMD>'};
+const ATOM_UNSUPPORTED=new Set(['END','DELETE','DEL']); for(let n=1;n<=12;n++) ATOM_UNSUPPORTED.add('F'+n);
+function atomDelay(ms,w){ const v=parseFloat(ms); if(isNaN(v)){w.push('bad delay value: '+ms);return '';} return '<time'+(+( (v/1000).toFixed(6) ))+'>'; }
+function atomCombo(parts,ln,w){
+  const mods=[]; let key=null;
+  parts.forEach((pp,i)=>{ if(ATOM_MOD[pp.toUpperCase()] && i<parts.length-1) mods.push(ATOM_MOD[pp.toUpperCase()]); else key=pp; });
+  if(key===null) return '';
+  const up=key.toUpperCase();
+  if(ATOM_UNSUPPORTED.has(up)){ w.push('line '+ln+": key '"+key+"' has no AtomDucky mapping - skipped"); return ''; }
+  let kt;
+  if(ATOM_SINGLE[up]) kt=ATOM_SINGLE[up];
+  else if(key.length===1) kt=/[a-z]/i.test(key)?key.toLowerCase():key;
+  else { w.push('line '+ln+": unknown key '"+key+"' - skipped"); return ''; }
+  return mods.join('')+kt+mods.slice().reverse().join('');
+}
+function duckyToAtom(text){
+  const out=[],w=[]; let last='',defDelay=0;
+  text.split(/\r?\n/).forEach((raw,idx)=>{
+    const ln=idx+1, line=raw.trim(); if(!line) return;
+    const m=line.match(/^(\S+)(?:\s+(.*))?$/); const cmd=m[1].toUpperCase(), arg=m[2]!==undefined?m[2]:'';
+    if(cmd==='REM') return;
+    if(cmd==='DEFAULT_DELAY'||cmd==='DEFAULTDELAY'){ const n=parseInt(arg,10); defDelay=isNaN(n)?0:n; return; }
+    if(cmd==='REPEAT'){ const n=parseInt(arg,10)||1; for(let r=0;r<n;r++) out.push(last); return; }
+    let chunk='';
+    if(cmd==='DELAY') chunk=atomDelay(arg,w);
+    else if(cmd==='STRING'||cmd==='STRINGLN'){ if(arg.indexOf('<')>=0||arg.indexOf('>')>=0) w.push('line '+ln+': STRING has < or > which AtomDucky may read as a token'); chunk=arg+(cmd==='STRINGLN'?'<RET>':''); }
+    else if(cmd==='ENTER'||cmd==='RETURN') chunk='<RET>';
+    else if(ATOM_SINGLE[cmd] && !arg) chunk=ATOM_SINGLE[cmd];
+    else if(ATOM_MOD[cmd] || (ATOM_SINGLE[cmd] && arg)) chunk=atomCombo(line.replace(/-/g,' ').split(/\s+/),ln,w);
+    else { w.push('line '+ln+": unknown command '"+cmd+"' - skipped"); return; }
+    if(defDelay && cmd!=='DELAY') chunk=atomDelay(defDelay,w)+chunk;
+    if(chunk){ out.push(chunk); last=chunk; }
+  });
+  return {payload:out.join(''),warnings:w};
+}
+function doConvert(){
+  const r=duckyToAtom(editor.value);
+  $('#atomOut').value=r.payload;
+  const am=$('#atomMsgs'); am.innerHTML='';
+  const ok=document.createElement('div'); ok.className='msg ok'; ok.textContent='Converted \u2014 '+r.payload.length+' chars'; am.appendChild(ok);
+  r.warnings.forEach(x=>{ const d=document.createElement('div'); d.className='msg err'; d.textContent=x; am.appendChild(d); });
+  document.querySelectorAll('.side-tabs button').forEach(x=>x.classList.remove('on'));
+  const tb=document.querySelector('.side-tabs button[data-tab="atom"]'); if(tb) tb.classList.add('on');
+  document.querySelectorAll('[data-panel]').forEach(pp=>pp.hidden=pp.dataset.panel!=='atom');
+}
+$('#convert').addEventListener('click',doConvert);
+$('#atomCopy').addEventListener('click',()=>{ const t=$('#atomOut'); t.select(); try{ navigator.clipboard.writeText(t.value);}catch(e){ document.execCommand('copy'); } const b=$('#atomCopy'),o=b.textContent; b.textContent='Copied!'; setTimeout(()=>b.textContent=o,1200); });
 function updateLayoutNote(){ $('#layoutNote').style.display = VERIFY_LAYOUTS[$('#layout').value]?'inline-block':'none'; }
 $('#layout').addEventListener('change',()=>{ updateLayoutNote(); doCompile(false); });
 
